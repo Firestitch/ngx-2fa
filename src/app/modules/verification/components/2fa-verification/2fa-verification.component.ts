@@ -1,17 +1,20 @@
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, Output, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, EventEmitter, Input, Output, ViewChild, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlContainer, NgForm, FormsModule } from '@angular/forms';
 
 
 import { FsDialog } from '@firestitch/dialog';
 import { FsMessage } from '@firestitch/message';
 
-import { Observable, Subject } from 'rxjs';
+import { Observable } from 'rxjs';
 import { filter, finalize, switchMap, tap } from 'rxjs/operators';
 
 import { VerificationMethodType } from '../../../../enums/verification-method-type.enum';
+import { IFsPasskeyRequestOptions } from '../../../../interfaces';
 import { IFsVerificationMethod } from '../../../../interfaces/verification-method.interface';
 import { Fs2faVerificationCodeComponent } from '../2fa-verification-code/2fa-verification-code.component';
 import { Fs2faVerificationMethodsComponent } from '../2fa-verification-methods/2fa-verification-methods.component';
+import { Fs2faVerificationPasskeyComponent } from '../2fa-verification-passkey/2fa-verification-passkey.component';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { FsFormModule } from '@firestitch/form';
 import { FsPhoneModule } from '@firestitch/phone';
@@ -26,23 +29,27 @@ import { FsPhoneModule } from '@firestitch/phone';
     standalone: true,
     imports: [
         Fs2faVerificationCodeComponent,
+        Fs2faVerificationPasskeyComponent,
         MatCheckbox,
         FormsModule,
         FsFormModule,
         FsPhoneModule,
     ],
 })
-export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
-  private _cdRef = inject(ChangeDetectorRef);
-  private _dialog = inject(FsDialog);
-  private _message = inject(FsMessage);
-
+export class Fs2faVerificationComponent implements AfterViewInit {
 
   @ViewChild(Fs2faVerificationCodeComponent)
   public verificationCodeComponent: Fs2faVerificationCodeComponent;
 
+  // Kept in a signal, as another method may be chosen here (showVerificationMethods())
   @Input()
-  public verificationMethod: IFsVerificationMethod;
+  public set verificationMethod(verificationMethod: IFsVerificationMethod) {
+    this._verificationMethod.set(verificationMethod);
+  }
+
+  public get verificationMethod(): IFsVerificationMethod {
+    return this._verificationMethod();
+  }
 
   @Input()
   public resend: () => Observable<void>;
@@ -59,8 +66,15 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
   @Input()
   public trustDays;
 
+  // Kept in a signal, as it is cleared here when the code is resent or another method chosen
   @Input()
-  public code;
+  public set code(code) {
+    this._code.set(code);
+  }
+
+  public get code() {
+    return this._code();
+  }
 
   @Input()
   public formatRecipient = false;
@@ -85,7 +99,11 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
 
   public VerificationMethodType = VerificationMethodType;
 
-  private _destroy$ = new Subject<void>();
+  private _verificationMethod = signal<IFsVerificationMethod>(null);
+  private _code = signal(null);
+  private _dialog = inject(FsDialog);
+  private _message = inject(FsMessage);
+  private _destroyRef = inject(DestroyRef);
 
   public get recipient(): string {
     if(this.verificationMethod.type === VerificationMethodType.Email) {
@@ -95,6 +113,11 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
     if(this.verificationMethod.type === VerificationMethodType.Sms) {
       return this.verificationMethod.phoneNumber;
     }
+  }
+
+  // A passkey's challenge is sent with it: the browser's request options
+  public get passkeyRequestOptions(): IFsPasskeyRequestOptions {
+    return this.verificationMethod.publicKey as IFsPasskeyRequestOptions;
   }
 
   public codeChanged(code): void {
@@ -107,13 +130,14 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
     this.codeCompleted.emit(this.code);
   }
 
-  public ngOnDestroy(): void {
-    this._destroy$.next(null);
-    this._destroy$.complete();
+  // A passkey's answer is the whole code at once: it is changed and complete
+  public passkeyAnswered(credential: string): void {
+    this.codeChanged(credential);
+    this.codeComplete(credential);
   }
 
   public ngAfterViewInit(): void {
-    this.verificationCodeComponent.focus();    
+    this.verificationCodeComponent?.focus();
   }
 
   public resendCode(): Observable<any> {
@@ -124,7 +148,7 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
           this._message.success('Resent Code');
         }),
         finalize(() => {
-          this.verificationCodeComponent.focus();  
+          this.verificationCodeComponent?.focus();
         }),
       );
   }
@@ -149,16 +173,17 @@ export class Fs2faVerificationComponent implements OnDestroy, AfterViewInit {
               filter((verificationMethod) => !!verificationMethod),
             );
         }),
-      )
-      .subscribe((verificationMethod) => {
-        this.verificationMethod = verificationMethod;
-        this.code = '';
-        this._cdRef.markForCheck();
+        tap((verificationMethod) => {
+          this.verificationMethod = verificationMethod;
+          this.code = '';
 
-        setTimeout(() => {
-          this.verificationCodeComponent.focus();
-        });
-      });
+          setTimeout(() => {
+            this.verificationCodeComponent?.focus();
+          });
+        }),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe();
   }
 
 }

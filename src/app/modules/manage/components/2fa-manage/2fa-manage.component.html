@@ -1,6 +1,6 @@
 <fs-label-field>
   <fs-label>Status</fs-label>
-  @if (statuses) {
+  @if (statuses(); as statuses) {
     @if (statuses.length === 1) {
       {{statuses[0]}} verification is enabled
     }

@@ -1,22 +1,26 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { MAT_DIALOG_DATA, MatDialog, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose } from '@angular/material/dialog';
 
 import { FsMessage } from '@firestitch/message';
 
-import { Subject } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { EMPTY } from 'rxjs';
+import { catchError, finalize, switchMap, tap } from 'rxjs/operators';
 
 import { VerificationMethodType } from '../../../../enums/verification-method-type.enum';
+import { IFsVerificationMethod } from '../../../../interfaces';
 import { TwoFactorManageService } from '../../services';
 import { EmailsComponent } from '../emails';
 import { NumbersComponent } from '../numbers';
+import { PasskeysComponent } from '../passkeys';
 import { FsDialogModule } from '@firestitch/dialog';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { MatIcon } from '@angular/material/icon';
 import { NgTemplateOutlet } from '@angular/common';
 import { DefaultedComponent } from '../../../defaulted/components/defaulted/defaulted.component';
 import { MatButton } from '@angular/material/button';
+import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { FsFormModule } from '@firestitch/form';
 import { FsChipModule } from '@firestitch/chip';
 import { FsPhoneModule } from '@firestitch/phone';
@@ -36,6 +40,7 @@ import { FsPhoneModule } from '@firestitch/phone';
         NgTemplateOutlet,
         DefaultedComponent,
         MatButton,
+        MatProgressSpinner,
         FsFormModule,
         MatDialogActions,
         MatDialogClose,
@@ -43,69 +48,30 @@ import { FsPhoneModule } from '@firestitch/phone';
         FsPhoneModule,
     ],
 })
-export class ManageMethodsComponent implements OnInit, OnDestroy {
-  private _data = inject(MAT_DIALOG_DATA);
-  private _cdRef = inject(ChangeDetectorRef);
-  private _dialog = inject(MatDialog);
-  private _message = inject(FsMessage);
-
+export class ManageMethodsComponent {
 
   public twoFactorManageService: TwoFactorManageService;
-  public verificationMethods;
+  public verificationMethods = signal<IFsVerificationMethod[]>([]);
+  public smsVerificationMethods = computed(() => this._getVerificationMethods(VerificationMethodType.Sms));
+  public emailVerificationMethods = computed(() => this._getVerificationMethods(VerificationMethodType.Email));
+  public appVerificationMethods = computed(() => this._getVerificationMethods(VerificationMethodType.App));
+  public passkeyVerificationMethods = computed(() => this._getVerificationMethods(VerificationMethodType.Passkey));
+  public defaultSms = computed(() => this._hasDefault(this.smsVerificationMethods()));
+  public defaultEmail = computed(() => this._hasDefault(this.emailVerificationMethods()));
+  public defaultApp = computed(() => this._hasDefault(this.appVerificationMethods()));
+  public defaultPasskey = computed(() => this._hasDefault(this.passkeyVerificationMethods()));
   public verificationMethodTypes = {};
   public VerificationMethodType = VerificationMethodType;
+  public busy = signal(false);
 
-  private _destroy$ = new Subject();
+  private _data = inject(MAT_DIALOG_DATA);
+  private _dialog = inject(MatDialog);
+  private _message = inject(FsMessage);
+  private _destroyRef = inject(DestroyRef);
   private _defaultCountry: string;
 
-  public ngOnInit(): void {
-    this._defaultCountry = this._data.defaultCountry;
-    this.twoFactorManageService = this._data.twoFactorManageService;
-    this.verificationMethodTypes = this._data.verificationMethodTypes
-      .reduce((verificationMethodTypes, verificationMethodType) => {
-        verificationMethodTypes[verificationMethodType] = true;
-
-        return verificationMethodTypes;
-      }, {});
-
-    this.twoFactorManageService.verificationMethods$
-      .subscribe((verificationMethods) => {
-        this.verificationMethods = verificationMethods;
-        this._cdRef.markForCheck();
-      });
-  }
-
-  public get defaultSms(): boolean {
-    return this.twoFactorManageService.smsVerificationMethods
-      .some((verificationMethod) => {
-        return verificationMethod.default;
-      });
-  }
-
-  public get defaultApp(): boolean {
-    return this.twoFactorManageService.appVerificationMethods
-      .some((verificationMethod) => {
-        return verificationMethod.default;
-      });
-  }
-
-  public get defaultEmail(): boolean {
-    return this.twoFactorManageService.emailVerificationMethods
-      .some((verificationMethod) => {
-        return verificationMethod.default;
-      });
-  }
-
-  public get textHasVerificationMethod(): boolean {
-    return this.twoFactorManageService.hasVerificationMethod(VerificationMethodType.Sms);
-  }
-
-  public get appHasVerificationMethod(): boolean {
-    return this.twoFactorManageService.hasVerificationMethod(VerificationMethodType.App);
-  }
-
-  public get emailHasVerificationMethod(): boolean {
-    return this.twoFactorManageService.hasVerificationMethod(VerificationMethodType.Email);
+  constructor() {
+    this._init();
   }
 
   public textMessageManage(): void {
@@ -137,21 +103,50 @@ export class ManageMethodsComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  public passkeyManage(): void {
+    this._dialog.open(PasskeysComponent, {
+      data: {
+        twoFactorManageService: this.twoFactorManageService,
+      },
+      minWidth: null,
+    });
+  }
+
+  public passkeyAdd(): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+
+    this.twoFactorManageService.addPasskey$()
+      .pipe(
+        tap(() => {
+          this._message.success('Added passkey');
+        }),
+        // Already said: the browser's refusal by addPasskey$(), a failed request by the app's API error handler
+        catchError(() => EMPTY),
+        finalize(() => {
+          this.busy.set(false);
+        }),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe();
+  }
+
   public appRemove(): void {
-    const verificationMethod = this.verificationMethods
-      .find((_verificationMethod) => {
-        return _verificationMethod.type === VerificationMethodType.App;
-      });
+    const verificationMethod = this.appVerificationMethods()[0];
 
     if(verificationMethod) {
       this.twoFactorManageService.accountVerify$()
         .pipe(
           switchMap(() => this.twoFactorManageService.verificationMethodDelete$(verificationMethod)),
+          tap(() => {
+            this._message.success('Removed App Authenticator verification method');
+          }),
+          takeUntilDestroyed(this._destroyRef),
         )
-        .subscribe(() => {
-          this._message.success('Removed App Authenticator verification method');
-          this._cdRef.markForCheck();
-        });
+        .subscribe();
     }
   }
 
@@ -160,8 +155,37 @@ export class ManageMethodsComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
-  public ngOnDestroy(): void {
-    this._destroy$.next(null);
-    this._destroy$.complete();
+  private _getVerificationMethods(type: VerificationMethodType): IFsVerificationMethod[] {
+    return this.verificationMethods()
+      .filter((verificationMethod) => {
+        return verificationMethod.type === type;
+      });
+  }
+
+  private _hasDefault(verificationMethods: IFsVerificationMethod[]): boolean {
+    return verificationMethods
+      .some((verificationMethod) => {
+        return verificationMethod.default;
+      });
+  }
+
+  private _init(): void {
+    this._defaultCountry = this._data.defaultCountry;
+    this.twoFactorManageService = this._data.twoFactorManageService;
+    this.verificationMethodTypes = this._data.verificationMethodTypes
+      .reduce((verificationMethodTypes, verificationMethodType) => {
+        verificationMethodTypes[verificationMethodType] = true;
+
+        return verificationMethodTypes;
+      }, {});
+
+    this.twoFactorManageService.verificationMethods$
+      .pipe(
+        tap((verificationMethods) => {
+          this.verificationMethods.set(verificationMethods);
+        }),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe();
   }
 }

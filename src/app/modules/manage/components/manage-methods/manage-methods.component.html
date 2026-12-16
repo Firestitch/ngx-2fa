@@ -16,19 +16,19 @@
               <span>
                 Text message
               </span>
-              @if (textHasVerificationMethod) {
+              @if (smsVerificationMethods().length) {
                 <ng-container [ngTemplateOutlet]="enabledChip"></ng-container>
               }
-              @if (defaultSms) {
+              @if (defaultSms()) {
                 <app-defaulted></app-defaulted>
               }
             </div>
             <div class="small">
               Verification codes are sent by text message
-              @if (textHasVerificationMethod) {
+              @if (smsVerificationMethods().length) {
                 to
                 <span class="items">
-                  @for (item of twoFactorManageService.smsVerificationMethods; track item) {
+                  @for (item of smsVerificationMethods(); track item.id) {
                     <span>
                       {{ item.phoneNumber | fsPhone }}
                     </span>
@@ -38,7 +38,7 @@
             </div>
           </td>
           <td>
-            @if (textHasVerificationMethod) {
+            @if (smsVerificationMethods().length) {
               <button
                 mat-stroked-button
                 type="button"
@@ -68,19 +68,19 @@
               <span>
                 Email
               </span>
-              @if (emailHasVerificationMethod) {
+              @if (emailVerificationMethods().length) {
                 <ng-container [ngTemplateOutlet]="enabledChip"></ng-container>
               }
-              @if (defaultEmail) {
+              @if (defaultEmail()) {
                 <app-defaulted></app-defaulted>
               }
             </div>
             <div class="small">
               Verification codes are sent by email
-              @if (emailHasVerificationMethod) {
+              @if (emailVerificationMethods().length) {
                 to
                 <span class="items">
-                  @for (item of twoFactorManageService.emailVerificationMethods; track item) {
+                  @for (item of emailVerificationMethods(); track item.id) {
                     <span>
                       {{ item.email }}
                     </span>
@@ -90,7 +90,7 @@
             </div>
           </td>
           <td>
-            @if (emailHasVerificationMethod) {
+            @if (emailVerificationMethods().length) {
               <button
                 mat-stroked-button
                 type="button"
@@ -120,10 +120,10 @@
               <span>
                 Authenticator app
               </span>
-              @if (appHasVerificationMethod) {
+              @if (appVerificationMethods().length) {
                 <ng-container [ngTemplateOutlet]="enabledChip"></ng-container>
               }
-              @if (defaultApp) {
+              @if (defaultApp()) {
                 <app-defaulted></app-defaulted>
               }
             </div>
@@ -132,7 +132,7 @@
             </div>
           </td>
           <td>
-            @if (appHasVerificationMethod) {
+            @if (appVerificationMethods().length) {
               <button
                 mat-stroked-button
                 type="button"
@@ -145,6 +145,63 @@
                 type="button"
                 (click)="appAdd()">
                 Turn on
+              </button>
+            }
+          </td>
+        </tr>
+      }
+      @if (verificationMethodTypes[VerificationMethodType.Passkey]) {
+        <tr>
+          <td>
+            <mat-icon>
+              key
+            </mat-icon>
+          </td>
+          <td>
+            <div class="type">
+              <span>
+                Passkey
+              </span>
+              @if (passkeyVerificationMethods().length) {
+                <ng-container [ngTemplateOutlet]="enabledChip"></ng-container>
+              }
+              @if (defaultPasskey()) {
+                <app-defaulted></app-defaulted>
+              }
+            </div>
+            <div class="small">
+              Verify it's you with your fingerprint, face or screen lock, your phone, or a security key
+              @if (passkeyVerificationMethods().length) {
+                using
+                <span class="items">
+                  @for (item of passkeyVerificationMethods(); track item.id) {
+                    <span>
+                      {{ item.name }}
+                    </span>
+                  }
+                </span>
+              }
+            </div>
+          </td>
+          <td>
+            @if (passkeyVerificationMethods().length) {
+              <button
+                mat-stroked-button
+                type="button"
+                (click)="passkeyManage()">
+                Manage
+              </button>
+            } @else {
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="busy()"
+                (click)="passkeyAdd()">
+                @if (busy()) {
+                  <mat-spinner [diameter]="20"></mat-spinner>
+                } @else {
+                  <span>Turn on</span>
+                }
               </button>
             }
           </td>

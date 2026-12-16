@@ -66,6 +66,23 @@
                     </div>
                   </div>
                 }
+                @case (verificationMethodType.Passkey) {
+                  <div class="method-header">
+                    <div class="method-icon">
+                      <mat-icon>
+                        key
+                      </mat-icon>
+                    </div>
+                    <div class="method-name">
+                      <div class="method-title">
+                        Passkey
+                      </div>
+                      <div class="method-subtitle">
+                        Use your fingerprint, face or screen lock, your phone, or your security key
+                      </div>
+                    </div>
+                  </div>
+                }
               }
               @for (method of methodMap.value; track method) {
                 <mat-radio-button
@@ -80,6 +97,9 @@
                     }
                     @case (verificationMethodType.App) {
                       Authenticator App
+                    }
+                    @case (verificationMethodType.Passkey) {
+                      {{ method.name }}
                     }
                   }
                 </mat-radio-button>

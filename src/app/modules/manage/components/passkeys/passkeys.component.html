@@ -1,0 +1,33 @@
+<fs-dialog>
+  <h1 mat-dialog-title>
+    Passkeys
+  </h1>
+  <mat-dialog-content>
+    <fs-2fa-verification-methods
+      [type]="VerificationMethodType.Passkey"
+      [twoFactorManageService]="twoFactorManageService"
+      (deleted)="deleted()">
+    </fs-2fa-verification-methods>
+  </mat-dialog-content>
+  <mat-dialog-actions>
+    <button
+        mat-button
+        type="button"
+        color="primary"
+        [disabled]="busy()"
+        [mat-dialog-close]="undefined">
+      Done
+    </button>
+    <button
+        mat-button
+        type="button"
+        [disabled]="busy()"
+        (click)="add()">
+      @if (busy()) {
+        <mat-spinner [diameter]="20"></mat-spinner>
+      } @else {
+        <span>Add passkey</span>
+      }
+    </button>
+  </mat-dialog-actions>
+</fs-dialog>

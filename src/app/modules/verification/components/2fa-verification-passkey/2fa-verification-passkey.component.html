@@ -1,0 +1,15 @@
+<p class="description">
+  Use your passkey to verify it's you: your fingerprint, face or screen lock, your phone, or your security key.
+</p>
+<button
+    mat-flat-button
+    color="primary"
+    type="button"
+    [disabled]="busy()"
+    (click)="usePasskey()">
+  @if (busy()) {
+    <mat-spinner [diameter]="20"></mat-spinner>
+  } @else {
+    <span>Use passkey</span>
+  }
+</button>

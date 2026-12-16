@@ -9,9 +9,15 @@ export { Fs2faVerificationComponent } from './app/modules/verification/component
 export { Fs2faVerificationModule } from './app/modules/verification/verification.module';
 
 
-export { IFsVerificationMethod } from './app/interfaces';
+export {
+  IFsPasskeyCreationOptions,
+  IFsPasskeyCredentialDescriptor,
+  IFsPasskeyRequestOptions,
+  IFsVerificationMethod,
+} from './app/interfaces';
 
 export { VerificationMethodType } from './app/enums';
+export { VerificationMethodTypes } from './app/consts';
 
 export { Fs2faVerificationResendDirective } from './app/modules/verification/directives';
 

@@ -12,6 +12,10 @@
       @if (row.type === VerificationMethodType.App) {
         <mat-icon>phone_iphone</mat-icon>
       }
+
+      @if (row.type === VerificationMethodType.Passkey) {
+        <mat-icon>key</mat-icon>
+      }
     </ng-template>
   </fs-list-column>
   <fs-list-column class="col-name">
@@ -30,6 +34,10 @@
 
         @if (row.type === VerificationMethodType.App) {
           App
+        }
+
+        @if (row.type === VerificationMethodType.Passkey) {
+          {{ row.name }}
         }
 
         @if (row.default) {

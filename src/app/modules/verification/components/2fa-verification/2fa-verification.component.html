@@ -1,13 +1,20 @@
-<div class="code-container">
-  <fs-2fa-verification-code
-    [recipient]="(formatRecipient && verificationMethod.type === VerificationMethodType.Sms) ? (recipient | fsPhone) : recipient"
-    [type]="verificationMethod.type"
-    [code]="code"
-    [codeLength]="codeLength"
-    (codeChange)="codeChanged($event)"
-    (codeComplete)="codeComplete($event)">
-  </fs-2fa-verification-code>
-</div>
+@if (verificationMethod.type === VerificationMethodType.Passkey) {
+  <fs-2fa-verification-passkey
+    [publicKey]="passkeyRequestOptions"
+    (answered)="passkeyAnswered($event)">
+  </fs-2fa-verification-passkey>
+} @else {
+  <div class="code-container">
+    <fs-2fa-verification-code
+      [recipient]="(formatRecipient && verificationMethod.type === VerificationMethodType.Sms) ? (recipient | fsPhone) : recipient"
+      [type]="verificationMethod.type"
+      [code]="code"
+      [codeLength]="codeLength"
+      (codeChange)="codeChanged($event)"
+      (codeComplete)="codeComplete($event)">
+    </fs-2fa-verification-code>
+  </div>
+}
 <div class="additional">
   @if (showTrustedDevice) {
     <div

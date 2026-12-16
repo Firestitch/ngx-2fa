@@ -1,23 +1,27 @@
-import { Injectable, OnDestroy, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { MatDialog } from '@angular/material/dialog';
 
-import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
-import { switchMap, takeUntil, tap } from 'rxjs/operators';
+import { FsMessage, MessageMode } from '@firestitch/message';
+
+import { BehaviorSubject, EMPTY, Observable, of } from 'rxjs';
+import { catchError, switchMap, tap } from 'rxjs/operators';
 
 import { VerificationMethodType } from '../../../enums/verification-method-type.enum';
-import { IFsVerificationMethod } from '../../../interfaces';
+import { IFsPasskeyCreationOptions, IFsVerificationMethod } from '../../../interfaces';
+import { PasskeyService } from '../../../services';
 import { AppComponent } from '../components/app';
 import { EmailComponent } from '../components/email';
 import { NumberComponent } from '../components/number';
 
 
 @Injectable()
-export class TwoFactorManageService implements OnDestroy {
+export class TwoFactorManageService {
   private _dialog = inject(MatDialog);
-
-
-  private _destroy$ = new Subject();
+  private _passkeyService = inject(PasskeyService);
+  private _message = inject(FsMessage);
+  private _destroyRef = inject(DestroyRef);
 
   private _verificationMethodsFetch: (query: any) => Observable<any[]>;
   private _verificationMethodCreate: (verificationMethod: IFsVerificationMethod) => Observable<IFsVerificationMethod>;
@@ -31,7 +35,7 @@ export class TwoFactorManageService implements OnDestroy {
   public get verificationMethods$() {
     return this._verificationMethods$
       .pipe(
-        takeUntil(this._destroy$),
+        takeUntilDestroyed(this._destroyRef),
       );
   }
   
@@ -53,6 +57,10 @@ export class TwoFactorManageService implements OnDestroy {
 
   public get appVerificationMethods() {
     return this.getVerificationMethods(VerificationMethodType.App);
+  }
+
+  public get passkeyVerificationMethods() {
+    return this.getVerificationMethods(VerificationMethodType.Passkey);
   }
   
   public getVerificationMethods(type) {
@@ -169,11 +177,6 @@ export class TwoFactorManageService implements OnDestroy {
     return this._accountVerify ? this._accountVerify() : of(true);
   }
 
-  public ngOnDestroy(): void {
-    this._destroy$.next(null);
-    this._destroy$.complete();
-  }
-
   public addSms$(defaultCountry): Observable<any>{
     return this.accountVerify$()
       .pipe(
@@ -189,7 +192,7 @@ export class TwoFactorManageService implements OnDestroy {
         tap(() => {
           this.verificationMethodsFetch();
         }),
-        takeUntil(this._destroy$),
+        takeUntilDestroyed(this._destroyRef),
       );
   }
 
@@ -205,7 +208,36 @@ export class TwoFactorManageService implements OnDestroy {
         tap(() => {
           this.verificationMethodsFetch();
         }),
-        takeUntil(this._destroy$),
+        takeUntilDestroyed(this._destroyRef),
+      );
+  }
+
+  /**
+   * A passkey made by this device, the person's phone or a security key:
+   * the method is added, the browser makes the passkey from the options it
+   * answers, and the passkey made is its code. Nothing is shown but the
+   * browser's own prompt.
+   */
+  public addPasskey$(): Observable<any> {
+    return this.accountVerify$()
+      .pipe(
+        switchMap(() => this.verificationMethodCreate$({
+          type: VerificationMethodType.Passkey,
+          default: !this.hasVerificationMethods,
+        })),
+        switchMap((verificationMethod: IFsVerificationMethod) => {
+          return this._passkeyService.create(verificationMethod.publicKey as IFsPasskeyCreationOptions)
+            .pipe(
+              // The browser's refusal (cancelled, timed out, unsupported) is said here; a failed request is said by the app's API error handler
+              catchError((error: Error) => {
+                this._message.error(error.message, { mode: MessageMode.Toast });
+
+                return EMPTY;
+              }),
+            );
+        }),
+        switchMap((credential) => this.verificationMethodVerify$(credential, false)),
+        takeUntilDestroyed(this._destroyRef),
       );
   }
 
@@ -221,7 +253,7 @@ export class TwoFactorManageService implements OnDestroy {
         tap(() => {
           this.verificationMethodsFetch();
         }),
-        takeUntil(this._destroy$),
+        takeUntilDestroyed(this._destroyRef),
       );
   }
 }

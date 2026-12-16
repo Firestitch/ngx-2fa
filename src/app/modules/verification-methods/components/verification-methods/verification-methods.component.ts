@@ -74,7 +74,11 @@ export class VerificationMethodsComponent implements OnInit {
     }
 
     this.listConfig = {
+      style: 'card',
       paging: false,
+      // A short list in a dialog, read again after each change it makes: no reload button or status line
+      reload: false,
+      status: false,
       rowActions: [
         {
           click: (verificationMethod) => {
